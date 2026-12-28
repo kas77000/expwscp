@@ -1,0 +1,5 @@
+.browser-profile/
+configs/_debug/
+__pycache__/
+tool_url.txt
+configs/
