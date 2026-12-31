@@ -9,6 +9,7 @@ or Cancel.
 """
 import difflib
 import json
+import os
 import re
 import time
 from datetime import datetime
@@ -17,9 +18,12 @@ from pathlib import Path
 from playwright.sync_api import Error as PWError
 from playwright.sync_api import sync_playwright
 
+# The code can sit in a shared folder. The tool address and the config folder are the same for
+# everybody and are saved next to the code; only the browser login is kept per user.
 HERE = Path(__file__).resolve().parent
-URL_FILE = HERE / "tool_url.txt"  # local only, not committed
-DEFAULT_PROFILE = HERE / ".browser-profile"
+SETTINGS_FILE = HERE / "settings.json"  # tool address and config folder, shared (not committed)
+URL_FILE = HERE / "tool_url.txt"  # older place for the tool address, still read
+DEFAULT_PROFILE = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "AlgoConfigTool" / "browser-profile"
 INSTANCES = ["APIA", "APIB", "APIC", "APID", "APIE", "APIF", "APIG", "APIH", "APII", "APIL", "APIM", "IFDEVA"]
 
 CHANGE_BTN = 'input[type="button"][value="Change Config File"]'
@@ -54,12 +58,41 @@ def is_missing(text):
     return bool(MISSING_RE.match(text.strip()))
 
 
+def load_settings():
+    try:
+        return json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_setting(key, value):
+    """Save one setting next to the code. Returns False if that folder cannot be written."""
+    settings = load_settings()
+    if settings.get(key) == value:
+        return True
+    settings[key] = value
+    try:
+        SETTINGS_FILE.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+    except OSError:
+        return False
+    return True
+
+
 def saved_url():
-    return URL_FILE.read_text(encoding="utf-8").strip() if URL_FILE.exists() else ""
+    """The saved tool address."""
+    url = load_settings().get("url", "")
+    if not url and URL_FILE.exists():
+        url = URL_FILE.read_text(encoding="utf-8").strip()
+    return url
 
 
 def save_url(url):
-    URL_FILE.write_text(url.strip() + "\n", encoding="utf-8")
+    save_setting("url", url.strip())
+
+
+def config_folder():
+    """Where the config files are kept (one subfolder per instance)."""
+    return Path(load_settings().get("config_folder") or Path.home() / "Documents" / "AlgoConfigs")
 
 
 def local_files(out, instance):

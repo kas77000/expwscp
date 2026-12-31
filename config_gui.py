@@ -2,18 +2,22 @@
 
     python config_gui.py
 
-Fetch tab:  tick the instances, press "Fetch selected". Files land in configs/<instance>/.
+Top:        the tool address and the config folder (Browse... to choose it). Both are saved in
+            settings.json next to the code, so everybody using a shared copy gets the same ones.
+Fetch tab:  tick the instances, press "Fetch selected". Files land in <config folder>/<instance>/.
 Deploy tab: a grid of files x instances. Tick the files to send for each instance (each
             instance receives its own local file). For every tick the tool loads the live
             version, shows the differences and only submits after you confirm.
 """
+import os
 import queue
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
-from algotool import DEFAULT_PROFILE, INSTANCES, NotOnServer, Session, local_files, save_url, saved_url
+from algotool import (DEFAULT_PROFILE, INSTANCES, NotOnServer, Session, config_folder, local_files, save_setting,
+                      save_url, saved_url)
 
 # palette
 BG, CARD, BORDER = "#0d1320", "#151d2e", "#263147"
@@ -123,12 +127,17 @@ def scrolled_text(parent, **options):
 
 
 class App:
-    def __init__(self, root, out="configs", headless=False, profile=DEFAULT_PROFILE, timeout=30):
-        self.root, self.out = root, Path(out)
+    def __init__(self, root, out=None, headless=False, profile=DEFAULT_PROFILE, timeout=30):
+        self.root, self.out = root, Path(out) if out else config_folder()
+        self.remember_folder = out is None  # a folder passed in by code is not saved as the user's choice
         self.headless, self.profile, self.timeout = headless, profile, timeout
         self.queue = queue.Queue()
         self.busy = False
         root.title("Algo server configs")
+        try:  # window, dialogs and taskbar icon
+            root.iconbitmap(default=str(Path(__file__).resolve().parent / "app.ico"))
+        except tk.TclError:
+            pass  # icon file missing: keep the default one
         self.scale = max(1.0, root.winfo_fpixels("1i") / 96)  # Windows display scaling
         height = min(int(800 * self.scale), root.winfo_screenheight() - 110)  # stay on screen
         root.geometry(f"{int(900 * self.scale)}x{height}+60+20")
@@ -159,6 +168,16 @@ class App:
         caption(address, "Tool address").pack(anchor="w")
         self.url = tk.StringVar(value=saved_url())
         ttk.Entry(address, textvariable=self.url, font=FONT).pack(fill="x", pady=(6, 0))
+        caption(address, "Config folder").pack(anchor="w", pady=(12, 0))
+        row = tk.Frame(address, bg=CARD)
+        row.pack(fill="x", pady=(6, 0))
+        self.folder = tk.StringVar(value=str(self.out))
+        flat_button(row, "Open", self.open_folder, "ghost").pack(side="right")
+        flat_button(row, "Browse...", self.browse_folder, "ghost").pack(side="right", padx=8)
+        entry = ttk.Entry(row, textvariable=self.folder, font=FONT)
+        entry.pack(side="left", fill="x", expand=True)
+        entry.bind("<Return>", lambda _e: self.apply_folder())
+        entry.bind("<FocusOut>", lambda _e: self.apply_folder())
 
         # ---- tabs
         tabbar = tk.Frame(body, bg=BG)
@@ -179,8 +198,8 @@ class App:
 
         # ---- fetch tab
         fetch = self.tabs["fetch"][2]
-        tk.Label(fetch, text=f"Copy the live files of the selected instances into {self.out.name}\\<instance>\\. "
-                             "Local copies are overwritten.", bg=CARD, fg=MUTED, font=FONT_SMALL,
+        tk.Label(fetch, text="Copy the live files of the selected instances into the config folder, one subfolder "
+                             "per instance. Local copies are overwritten.", bg=CARD, fg=MUTED, font=FONT_SMALL,
                  anchor="w", justify="left").pack(fill="x")
         chips, self.ticks = instance_chips(fetch, "Instances")
         chips.pack(fill="x", pady=(12, 0))
@@ -259,6 +278,40 @@ class App:
             frame.pack_forget()
             if active:
                 frame.pack(fill="x")
+
+    def apply_folder(self):
+        """Use the folder typed or browsed at the top. Returns True if it changed."""
+        text = self.folder.get().strip().strip('"')
+        if not text:
+            self.folder.set(str(self.out))
+            return False
+        chosen = Path(text).expanduser()
+        if chosen == self.out:
+            return False
+        self.out = chosen
+        if self.remember_folder and not save_setting("config_folder", str(chosen)):
+            self.write("WARNING could not save the config folder in settings.json (no write access to the "
+                       "code folder); it is used for this session only")
+        for var in self.cells.values():  # ticks belonged to the files of the previous folder
+            var.set(False)
+        self.refresh_matrix()
+        self.write(f"Config folder: {chosen}")
+        return True
+
+    def browse_folder(self):
+        start = self.out if self.out.is_dir() else Path.home()
+        chosen = filedialog.askdirectory(parent=self.root, title="Choose the config folder", initialdir=str(start))
+        if chosen:
+            self.folder.set(str(Path(chosen)))
+            self.apply_folder()
+
+    def open_folder(self):
+        self.apply_folder()
+        if not self.out.is_dir():
+            messagebox.showinfo("Folder not created yet", f"{self.out}\n\nIt is created by the first fetch.",
+                                parent=self.root)
+            return
+        os.startfile(self.out)
 
     def refresh_matrix(self):
         """Rebuild the files x instances grid from the local folders, keeping the ticks."""
@@ -454,6 +507,10 @@ class App:
             messagebox.showerror("Tool address missing", "Paste the address of the tool's main page "
                                                          "(the page with the instance table) at the top.", parent=self.root)
             return
+        if self.apply_folder():  # the folder box was edited without leaving it
+            messagebox.showinfo("Config folder changed", f"Now using {self.out}\n\nCheck the selection and start again.",
+                                parent=self.root)
+            return
         save_url(url)
         self._set_busy(True, what)
 
@@ -532,9 +589,11 @@ class App:
 
 
 def main():
-    try:  # crisp text on high-resolution Windows screens
+    try:
         import ctypes
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # crisp text on high-resolution screens
+        # own taskbar entry with the app icon, instead of being grouped under Python's icon
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AlgoConfigTool.ConfigWindow")
     except Exception:
         pass
     window = tk.Tk()

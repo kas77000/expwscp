@@ -3,14 +3,14 @@
 Read-only. For a window with tick boxes, and to deploy files, run config_gui.py instead.
 
 Setup (once):   pip install playwright        (uses the installed Edge, no browser download)
-The first run asks for the address of the tool's main page and remembers it in tool_url.txt.
+The first run asks for the address of the tool's main page and saves it in settings.json.
 
 Usage:
     python fetch_configs.py                 # asks which instances
     python fetch_configs.py --all           # all default instances
     python fetch_configs.py APIA APIC M     # only these (a single letter means API<letter>)
 
-Result:  configs/APIA/ai.brokerweight.properties, configs/APIA/ai.venue.properties, ...
+Result:  <config folder>/APIA/ai.brokerweight.properties, <config folder>/APIA/ai.venue.properties, ...
 Re-running an instance overwrites its files with the latest version. Files the tool
 reports as "does not exist" on an instance are skipped.
 """
@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-from algotool import DEFAULT_PROFILE, INSTANCES, Session, save_url, saved_url
+from algotool import DEFAULT_PROFILE, INSTANCES, Session, config_folder, save_url, saved_url
 
 
 def pick_instances(args):
@@ -49,7 +49,8 @@ def main():
     parser = argparse.ArgumentParser(description="Copy algo server config files into one folder per instance (read-only).")
     parser.add_argument("instances", nargs="*", help="instances to refresh, e.g. APIA APIC (default: ask)")
     parser.add_argument("--all", action="store_true", help="fetch all default instances: " + " ".join(INSTANCES))
-    parser.add_argument("--out", default="configs", help="output folder (default: configs)")
+    parser.add_argument("--out", default=str(config_folder()),
+                        help="config folder (default: the one chosen in the window, else Documents\\AlgoConfigs)")
     parser.add_argument("--url", help="address of the tool's main page (default: saved in tool_url.txt)")
     parser.add_argument("--timeout", type=float, default=30, help="seconds to wait for each page / file load")
     parser.add_argument("--channel", default="msedge", help="installed browser to drive: msedge or chrome")
