@@ -167,7 +167,11 @@ class App:
         address = card(body, fill="x")
         caption(address, "Tool address").pack(anchor="w")
         self.url = tk.StringVar(value=saved_url())
-        ttk.Entry(address, textvariable=self.url, font=FONT).pack(fill="x", pady=(6, 0))
+        entry = ttk.Entry(address, textvariable=self.url, font=FONT)
+        entry.pack(fill="x", pady=(6, 0))
+        entry.bind("<Return>", lambda _e: self.apply_url())
+        entry.bind("<FocusOut>", lambda _e: self.apply_url())
+        root.protocol("WM_DELETE_WINDOW", self.close)  # also save what is in the boxes when closing
         caption(address, "Config folder").pack(anchor="w", pady=(12, 0))
         row = tk.Frame(address, bg=CARD)
         row.pack(fill="x", pady=(6, 0))
@@ -278,6 +282,18 @@ class App:
             frame.pack_forget()
             if active:
                 frame.pack(fill="x")
+
+    def apply_url(self):
+        """Save the tool address as soon as it is typed or pasted, not only when a fetch starts."""
+        url = self.url.get().strip()
+        if url and self.remember_folder and url != saved_url() and not save_url(url):
+            self.write("WARNING could not save the tool address in settings.json (no write access to the "
+                       "code folder); it is used for this session only")
+
+    def close(self):
+        self.apply_url()
+        self.apply_folder()
+        self.root.destroy()
 
     def apply_folder(self):
         """Use the folder typed or browsed at the top. Returns True if it changed."""
@@ -511,7 +527,7 @@ class App:
             messagebox.showinfo("Config folder changed", f"Now using {self.out}\n\nCheck the selection and start again.",
                                 parent=self.root)
             return
-        save_url(url)
+        self.apply_url()
         self._set_busy(True, what)
 
         def work():

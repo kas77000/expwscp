@@ -87,7 +87,7 @@ def saved_url():
 
 
 def save_url(url):
-    save_setting("url", url.strip())
+    return save_setting("url", url.strip())
 
 
 def config_folder():
