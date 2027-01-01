@@ -1,0 +1,16 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["."]
+omit = ["tests/*"]
+relative_files = true
+concurrency = ["thread", "greenlet"]  # Playwright's sync API runs in greenlets
+
+[tool.coverage.xml]
+output = "coverage.xml"
+
+[tool.pylint.format]
+max-line-length = 120

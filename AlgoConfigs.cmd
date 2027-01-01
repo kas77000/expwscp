@@ -1,9 +1,9 @@
 @echo off
-rem Starts the Algo server configs window. Works from a shared folder: double-click it.
+rem Starts the AI3 Configs Manager window. Works from a shared folder: double-click it.
 rem The tool address and config folder are saved in settings.json next to this file, for everybody.
 rem Each user's browser login is kept in %LOCALAPPDATA%\AlgoConfigTool.
 setlocal
-title Algo server configs
+title AI3 Configs Manager
 set "APP=%~dp0"
 set "PYTHONDONTWRITEBYTECODE=1"
 

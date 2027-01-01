@@ -4,3 +4,8 @@ __pycache__/
 tool_url.txt
 configs/
 settings.json
+.coverage
+coverage.xml
+.pytest_cache/
+.scannerwork/
+for-later/
